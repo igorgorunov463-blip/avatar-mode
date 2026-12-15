@@ -352,6 +352,10 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             hints.clear(room_id, student_id)
             if room_id in room_students and student_id in room_students[room_id]:
                 del room_students[room_id][student_id]
+            if room_id in reps_state and student_id in reps_state[room_id]:
+                del reps_state[room_id][student_id]
+            if room_id in total_reps and student_id in total_reps[room_id]:
+                del total_reps[room_id][student_id]
             await hub.to_instructor(room_id, json.dumps({"event": "student_left", "student_id": student_id}))
 
 @app.post("/save_result")
