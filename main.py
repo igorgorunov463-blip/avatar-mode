@@ -16,6 +16,7 @@ import ipaddress
 import socket
 import time
 import secrets
+import uuid
 from urllib.parse import urlparse
 
 from ws_guard import (
@@ -278,13 +279,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
         if room_id not in room_students:
             room_students[room_id] = {}
         
-        # Проверка на дублирование student_id
-        if student_id in room_students[room_id]:
-            await websocket.close(code=1008)
-            return
+        # Генерируем уникальный ID на сервере
+        unique_id = f"{student_id}_{uuid.uuid4().hex[:6]}"
         
-        room_students[room_id][student_id] = {"landmarks": None, "hints": [], "rep_count": 0, "ws": websocket}
-        await hub.to_instructor(room_id, json.dumps({"event": "student_joined", "student_id": student_id}))
+        room_students[room_id][unique_id] = {"landmarks": None, "hints": [], "rep_count": 0, "ws": websocket}
+        await hub.to_instructor(room_id, json.dumps({"event": "student_joined", "student_id": unique_id}))
+        student_id = unique_id
     
     try:
         while True:
