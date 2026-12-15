@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Мой прогресс</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-black text-white font-sans p-8">
+    <div class="max-w-4xl mx-auto">
+        <h1 class="text-4xl font-bold text-blue-400 mb-8">📊 Мой прогресс</h1>
+        
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+            <div class="bg-zinc-900 p-6 rounded-2xl border border-zinc-800 text-center">
+                <div class="text-5xl font-bold text-green-400">{{ total_reps }}</div>
+                <div class="text-zinc-400 mt-2">Всего повторений</div>
+            </div>
+            <div class="bg-zinc-900 p-6 rounded-2xl border border-zinc-800 text-center">
+                <div class="text-5xl font-bold text-blue-400">{{ total_workouts }}</div>
+                <div class="text-zinc-400 mt-2">Занятий</div>
+            </div>
+            <div class="bg-zinc-900 p-6 rounded-2xl border border-zinc-800 text-center">
+                <div class="text-5xl font-bold text-purple-400">{{ best_exercise }}</div>
+                <div class="text-zinc-400 mt-2">Любимое упражнение</div>
+            </div>
+        </div>
+
+        <h2 class="text-2xl font-bold mb-4">Последние занятия</h2>
+        <div class="overflow-x-auto bg-zinc-900 rounded-2xl border border-zinc-800">
+            <table class="w-full text-left">
+                <thead>
+                    <tr class="border-b border-zinc-700 text-zinc-400">
+                        <th class="p-4">Дата</th>
+                        <th class="p-4">Упражнение</th>
+                        <th class="p-4">Повторений</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if history %}
+                        {% for row in history %}
+                        <tr class="border-b border-zinc-800 hover:bg-zinc-800/50">
+                            <td class="p-4 text-zinc-300">{{ row['date'] }}</td>
+                            <td class="p-4 text-blue-400">{{ row['exercise_type'] }}</td>
+                            <td class="p-4 font-bold text-green-400">{{ row['rep_count'] }}</td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr><td colspan="3" class="p-4 text-center text-zinc-500">Пока нет данных.</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>
