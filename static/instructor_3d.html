@@ -6,25 +6,18 @@
     <style>
         body { margin: 0; overflow: hidden; background-color: #050505; color: white; font-family: sans-serif; }
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
-        
-        /* Панель управления в левом нижнем углу, чтобы не перекрывать чат */
         .ui-panel { position: absolute; bottom: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.95); padding: 20px; border-radius: 10px; border: 1px solid #444; max-width: 320px; }
-        
         .status { color: #00ff00; font-weight: bold; font-size: 18px; }
         .waiting { color: #ffc107; font-weight: bold; font-size: 18px; }
         .lost { color: #ff4444; font-weight: bold; font-size: 18px; }
-        
         input[type="text"] { padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 10px; width: 100%; box-sizing: border-box; }
         button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; }
         button:hover { background: #0056b3; }
-        
         .metrics { margin-top: 15px; font-size: 14px; color: #aaa; border-top: 1px solid #444; padding-top: 10px; }
         .metric-value { color: #00ff00; font-weight: bold; }
-        
         #chat-container { margin-top: 15px; border-top: 1px solid #444; padding-top: 10px; }
         #chat-messages { max-height: 120px; overflow-y: auto; background: #111; padding: 5px; border-radius: 5px; font-size: 12px; margin-bottom: 5px; }
         .chat-msg { color: #ddd; margin-bottom: 3px; }
-        
         #students-grid { position: absolute; bottom: 20px; right: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; z-index: 20; max-width: 400px; }
         .student-card { background: rgba(30,30,30,0.9); padding: 10px; border-radius: 8px; border: 1px solid #444; font-size: 12px; text-align: center; }
         .student-card .name { font-weight: bold; color: #00ffff; }
@@ -37,20 +30,15 @@
 
     <div class="ui-panel">
         <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Инструктор</h1>
-        
         <div id="input-container">
             <input type="text" id="roomInput" placeholder="Введите ID (room_1234)">
             <button onclick="connectToRoom()">Подключиться</button>
         </div>
-
         <div id="status" class="waiting">Статус: Ожидание ввода ID...</div>
-        
         <div class="metrics">
             <div>Задержка: <span id="latencyDisplay" class="metric-value">0</span> мс</div>
             <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
         </div>
-
-        <!-- Чат -->
         <div id="chat-container">
             <div id="chat-messages"></div>
             <input type="text" id="chatInput" placeholder="Написать ученику...">
@@ -63,11 +51,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
     <script>
-        // --- 3D СЦЕНА ---
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
         camera.position.z = 25;
-        
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         document.getElementById('canvas-container').appendChild(renderer.domElement);
@@ -87,7 +73,6 @@
             const bones = [];
             const color = colors[colorIndex % colors.length];
             colorIndex++;
-            
             const jointMaterial = new THREE.MeshStandardMaterial({ color: color, emissive: color, roughness: 0.2 });
             const boneMaterial = new THREE.LineBasicMaterial({ color: color });
 
@@ -119,21 +104,27 @@
             const card = document.createElement('div');
             card.className = 'student-card';
             card.id = `card-${studentId}`;
-            card.innerHTML = `
-                <div class="name">${studentId}</div>
-                <div class="status" style="color: #00ff00;">В сети</div>
-                <div class="rep-count">0</div>
-            `;
+            
+            // БЕЗОПАСНОЕ СОЗДАНИЕ КАРТОЧКИ (без innerHTML)
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'name';
+            nameDiv.textContent = studentId;
+            const statusDiv = document.createElement('div');
+            statusDiv.className = 'status';
+            statusDiv.style.color = '#00ff00';
+            statusDiv.textContent = 'В сети';
+            const repDiv = document.createElement('div');
+            repDiv.className = 'rep-count';
+            repDiv.textContent = '0';
+            card.appendChild(nameDiv);
+            card.appendChild(statusDiv);
+            card.appendChild(repDiv);
             grid.appendChild(card);
         }
 
         function update3DModel(studentId, landmarks, hints, repCount) {
-            if (!studentSkeletons[studentId]) {
-                createSkeleton(studentId);
-            }
-
+            if (!studentSkeletons[studentId]) createSkeleton(studentId);
             const skeleton = studentSkeletons[studentId];
-            
             for (let i = 0; i < 33; i++) {
                 if (landmarks[i]) {
                     const lm = landmarks[i];
@@ -146,7 +137,6 @@
                     skeleton.joints[i].visible = false;
                 }
             }
-
             skeleton.bones.forEach(bone => {
                 const p1 = skeleton.joints[bone.pair[0]].position;
                 const p2 = skeleton.joints[bone.pair[1]].position;
@@ -158,7 +148,6 @@
                     bone.line.visible = false;
                 }
             });
-
             const card = document.getElementById(`card-${studentId}`);
             if (card) {
                 const statusEl = card.querySelector('.status');
@@ -170,9 +159,7 @@
                     statusEl.textContent = 'Всё ок';
                     statusEl.style.color = '#00ff00';
                 }
-                if (repCount !== undefined) {
-                    repEl.textContent = repCount;
-                }
+                if (repCount !== undefined) repEl.textContent = repCount;
             }
         }
 
@@ -188,7 +175,6 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
-        // --- ЛОГИКА ---
         let currentRoom = "";
         let isConnected = false;
         let ws = null;
@@ -197,7 +183,6 @@
 
         const urlParams = new URLSearchParams(window.location.search);
         const roomFromUrl = urlParams.get('room');
-
         if (roomFromUrl) {
             currentRoom = roomFromUrl;
             isConnected = true;
@@ -220,17 +205,15 @@
 
         function connectWebSocket() {
             ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}?role=instructor`);
-            
             ws.onopen = () => {
                 lastMessageTime = Date.now();
                 document.getElementById('status').innerText = "Статус: Подключено, ждем учеников...";
             };
-
             ws.onmessage = async (event) => {
                 lastMessageTime = Date.now();
                 const data = JSON.parse(event.data);
                 
-                // --- ЧАТ: ОБРАБОТКА ВХОДЯЩИХ СООБЩЕНИЙ ---
+                // --- ЧАТ ---
                 if (data.text) {
                     const chatDiv = document.getElementById('chat-messages');
                     const msg = document.createElement('div');
@@ -241,18 +224,14 @@
                     return;
                 }
 
-                // --- АУДИО / ВИДЕО ---
                 if (data.students) {
                     studentCount = data.students.length;
                     document.getElementById('status').innerText = `Статус: Учеников в сети: ${studentCount}`;
                     data.students.forEach(student => {
-                        if (student.landmarks) {
-                            update3DModel(student.student_id, student.landmarks, student.hints, student.rep_count);
-                        }
+                        if (student.landmarks) update3DModel(student.student_id, student.landmarks, student.hints, student.rep_count);
                     });
                 }
             };
-
             ws.onclose = () => {
                 document.getElementById('status').innerText = "Статус: Связь потеряна";
                 document.getElementById('status').className = "lost";
@@ -288,13 +267,12 @@
             alert("Результаты всех учеников сохранены!");
         }
 
-        // --- ЧАТ: ОТПРАВКА СООБЩЕНИЙ ---
+        // --- ЧАТ: ОТПРАВКА ---
         function sendMessage() {
             const input = document.getElementById('chatInput');
             const text = input.value.trim();
             if (text && ws && ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ text: text }));
-                // Добавляем в свой чат, чтобы видеть, что отправил
                 const chatDiv = document.getElementById('chat-messages');
                 const msg = document.createElement('div');
                 msg.className = 'chat-msg';
@@ -304,7 +282,9 @@
                 input.value = '';
             }
         }
-                document.addEventListener('keydown', (e) => {
+
+        // Enter для отправки
+        document.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && document.activeElement.id === 'chatInput') {
                 sendMessage();
             }

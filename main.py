@@ -112,10 +112,7 @@ def demo_login(request: Request):
     cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
     user = cursor.fetchone()
     if not user:
-        cursor.execute(
-            "INSERT INTO users (name, email, role, password_hash) VALUES (%s, %s, 'user', %s)",
-            ("Демо Инструктор", "demo@example.com", hash_password("demo123"))
-        )
+        cursor.execute("INSERT INTO users (name, email, role, password_hash) VALUES (%s, %s, 'user', %s)", ("Демо Инструктор", "demo@example.com", hash_password("demo123")))
         conn.commit()
         cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
         user = cursor.fetchone()
@@ -268,8 +265,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
     try:
         while True:
             data = await websocket.receive_text()
-            if role != "student":
-                continue
             if len(data) > MAX_BYTES:
                 await websocket.close(code=1009)
                 break
@@ -278,16 +273,28 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             try:
                 payload = json.loads(data)
                 
-                # --- ЧАТ ---
+                # --- ЧАТ (ОБА НАПРАВЛЕНИЯ) ---
                 if "text" in payload:
                     if role == "student":
                         await hub.to_instructor(room_id, json.dumps({"text": payload["text"], "student_id": student_id}))
+                    else:
+                        if room_id in room_students:
+                            for s_id, s_data in room_students[room_id].items():
+                                if "ws" in s_data:
+                                    try:
+                                        await s_data["ws"].send_text(json.dumps({"text": payload["text"], "from": "instructor"}))
+                                    except:
+                                        pass
                     continue
                 
                 # --- АУДИО ---
                 if "type" in payload and payload["type"] in ("offer", "answer", "ice"):
                     if role == "student":
                         await hub.to_instructor(room_id, json.dumps(payload))
+                    continue
+
+                # --- СКЕЛЕТ (только от ученика) ---
+                if role != "student":
                     continue
 
                 frame = clean_frame(payload)
@@ -369,6 +376,8 @@ def history_page(request: Request):
 
 @app.get("/progress", response_class=HTMLResponse)
 def progress_page(request: Request, student_name: str = ""):
+    if not current_user(request):
+        return RedirectResponse(url="/login")
     if not student_name:
         return HTMLResponse(content="<h1>Укажите имя ученика в ссылке (?student_name=...)</h1>", status_code=400)
     conn = get_db_connection()
