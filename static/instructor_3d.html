@@ -304,6 +304,11 @@
                 input.value = '';
             }
         }
+                document.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && document.activeElement.id === 'chatInput') {
+                sendMessage();
+            }
+        });
     </script>
 </body>
 </html>
