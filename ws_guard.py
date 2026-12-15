@@ -2,10 +2,9 @@ import hmac
 import time
 from urllib.parse import urlparse
 
-MAX_BYTES = 8192  # 8 КБ
+MAX_BYTES = 8192
 
 def clean_frame(payload):
-    """Очищает кадр от лишних полей и проверяет структуру."""
     if not isinstance(payload, dict) or "landmarks" not in payload:
         return None
     landmarks = payload["landmarks"]
@@ -17,7 +16,6 @@ def clean_frame(payload):
         if not isinstance(lm, dict):
             return None
         try:
-            # Округляем до 3 знаков
             clean.append({
                 "x": round(float(lm["x"]), 3),
                 "y": round(float(lm["y"]), 3),
@@ -29,15 +27,12 @@ def clean_frame(payload):
     return {"landmarks": clean, "timestamp": payload.get("timestamp")}
 
 def hint_for(landmarks):
-    """Считает подсказки на сервере."""
     hints = []
     if not landmarks or len(landmarks) < 33:
         return ["Ученика плохо видно: плечи или руки вне кадра"]
-    
     try:
         r_sho, r_wri = landmarks[12], landmarks[16]
         l_sho, l_wri = landmarks[11], landmarks[15]
-        
         if r_wri["y"] >= r_sho["y"] and l_wri["y"] >= l_sho["y"]:
             hints.append("Ученик: руки ниже плеч")
     except (KeyError, IndexError):
@@ -47,8 +42,7 @@ def hint_for(landmarks):
 class HintTracker:
     def __init__(self, delay=1.5):
         self.delay = delay
-        # { room_id: { student_id: { hint, start } } }
-        self.timers = {}
+        self.timers = {}  # { room_id: { student_id: { hint, start } } }
 
     def update(self, room_id, student_id, hints):
         now = time.time()
@@ -90,7 +84,7 @@ class MsgBudget:
 
 class RoomHub:
     def __init__(self):
-        self.rooms = {}  # { room_id: { "instructor": ws, "student": ws } }
+        self.rooms = {}
 
     async def join(self, room_id, role, websocket):
         if room_id not in self.rooms:
@@ -125,13 +119,8 @@ def origin_ok(origin, host, allowed_origins):
     return origin in allowed_origins
 
 def count_exercise(landmarks, exercise_type, state):
-    """
-    Считает повторения для разных упражнений.
-    state — словарь для хранения предыдущего состояния.
-    """
     if not landmarks or len(landmarks) < 33:
         return 0
-    
     try:
         left_shoulder = landmarks[11]
         right_shoulder = landmarks[12]
@@ -147,7 +136,6 @@ def count_exercise(landmarks, exercise_type, state):
         knee_y = (left_knee["y"] + right_knee["y"]) / 2
         
         if exercise_type == "squat":
-            # Приседание: бедра опускаются ниже колен
             is_down = hip_y > knee_y
             if is_down and not state.get("squat_down", False):
                 state["squat_down"] = True
@@ -157,7 +145,6 @@ def count_exercise(landmarks, exercise_type, state):
             return 0
             
         elif exercise_type == "pushup":
-            # Поднятие рук: оба запястья выше плеч
             is_up = (left_wrist["y"] < left_shoulder["y"]) and (right_wrist["y"] < right_shoulder["y"])
             if is_up and not state.get("arms_up", False):
                 state["arms_up"] = True
