@@ -70,7 +70,7 @@
         
         <button onclick="finishLesson()" style="background: #dc3545; margin-top: 5px;">🚪 Завершить занятие</button>
         
-        <div id="status">Статус: Ожидание...</div>
+        <div id="status">Статус: Загрузка камеры...</div>
     </div>
 
     <div id="student-hint">Подсказка</div>
@@ -84,77 +84,96 @@
 
     <video id="video" autoplay playsinline></video>
 
+    <!-- Скрипты в самом низу, после всех элементов -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
     <script>
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 8;
-        
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        document.getElementById('canvas-container').appendChild(renderer.domElement);
+        // Переменные для 3D-сцены
+        let scene, camera, renderer, joints = {}, bones = [];
+        let framingChecked = false;
+        let roomId, roomToken, studentId;
+        let video;
 
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-        scene.add(ambientLight);
-        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
-        dirLight.position.set(10, 10, 10);
-        scene.add(dirLight);
+        // Вся логика запускается после загрузки DOM
+        window.onload = function() {
+            // Получаем параметры из URL
+            const urlParams = new URLSearchParams(window.location.search);
+            roomId = urlParams.get('room') || '';
+            roomToken = urlParams.get('t') || '';
+            studentId = urlParams.get('student_id') || "Ученик_" + Math.floor(Math.random() * 100);
+            
+            document.getElementById('room-info').innerText = "Вы: " + studentId;
+            video = document.getElementById('video');
 
-        const jointMaterial = new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x005500, roughness: 0.2 });
-        const boneMaterial = new THREE.LineBasicMaterial({ color: 0x00aaff, lineWidth: 3 });
+            // Инициализация Three.js
+            initThreeJS();
 
-        const joints = {};
-        const bones = [];
+            // Запуск камеры и MediaPipe
+            startStudent();
+        };
 
-        for (let i = 0; i < 33; i++) {
-            const geometry = new THREE.SphereGeometry(0.1, 16, 16);
-            const sphere = new THREE.Mesh(geometry, jointMaterial);
-            sphere.visible = false;
-            scene.add(sphere);
-            joints[i] = sphere;
+        function initThreeJS() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 8;
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            
+            const container = document.getElementById('canvas-container');
+            if (container) {
+                container.appendChild(renderer.domElement);
+            } else {
+                console.error("canvas-container не найден!");
+            }
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+            dirLight.position.set(10, 10, 10);
+            scene.add(dirLight);
+
+            const jointMaterial = new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x005500, roughness: 0.2 });
+            const boneMaterial = new THREE.LineBasicMaterial({ color: 0x00aaff, lineWidth: 3 });
+
+            for (let i = 0; i < 33; i++) {
+                const geometry = new THREE.SphereGeometry(0.1, 16, 16);
+                const sphere = new THREE.Mesh(geometry, jointMaterial);
+                sphere.visible = false;
+                scene.add(sphere);
+                joints[i] = sphere;
+            }
+
+            const connections = [
+                [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
+                [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
+                [27, 31], [28, 32], [11, 0], [12, 0]
+            ];
+            
+            connections.forEach(pair => {
+                const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
+                const line = new THREE.Line(geometry, boneMaterial);
+                line.visible = false;
+                scene.add(line);
+                bones.push({ line: line, pair: pair });
+            });
+
+            animate();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
         }
-
-        const connections = [
-            [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
-            [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
-            [27, 31], [28, 32], [11, 0], [12, 0]
-        ];
-        
-        connections.forEach(pair => {
-            const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
-            const line = new THREE.Line(geometry, boneMaterial);
-            line.visible = false;
-            scene.add(line);
-            bones.push({ line: line, pair: pair });
-        });
 
         function animate() {
             requestAnimationFrame(animate);
-            renderer.render(scene, camera);
-        }
-        animate();
-
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
-
-        const video = document.getElementById('video');
-        const urlParams = new URLSearchParams(window.location.search);
-        const roomId = urlParams.get('room') || '';
-        const roomToken = urlParams.get('t') || '';
-        const studentId = urlParams.get('student_id') || "Ученик_" + Math.floor(Math.random() * 100);
-        
-        document.getElementById('room-info').innerText = "Вы: " + studentId;
-
-        let framingChecked = false;
-
-        function finishLesson() {
-            window.location.href = `/progress?student_name=${encodeURIComponent(studentId)}`;
+            if (renderer && scene && camera) {
+                renderer.render(scene, camera);
+            }
         }
 
         async function startStudent() {
@@ -260,7 +279,9 @@
             });
         }
 
-        window.onload = startStudent;
+        function finishLesson() {
+            window.location.href = `/progress?student_name=${encodeURIComponent(studentId)}`;
+        }
     </script>
 </body>
 </html>
