@@ -47,25 +47,32 @@ def hint_for(landmarks):
 class HintTracker:
     def __init__(self, delay=1.5):
         self.delay = delay
+        # { room_id: { student_id: { hint, start } } }
         self.timers = {}
 
-    def update(self, room_id, hints):
+    def update(self, room_id, student_id, hints):
         now = time.time()
+        if room_id not in self.timers:
+            self.timers[room_id] = {}
         if not hints:
-            self.timers.pop(room_id, None)
+            self.timers[room_id].pop(student_id, None)
             return []
         
         hint = hints[0]
-        if room_id not in self.timers or self.timers[room_id]["hint"] != hint:
-            self.timers[room_id] = {"hint": hint, "start": now}
+        if student_id not in self.timers[room_id] or self.timers[room_id][student_id]["hint"] != hint:
+            self.timers[room_id][student_id] = {"hint": hint, "start": now}
             return []
         
-        if now - self.timers[room_id]["start"] >= self.delay:
+        if now - self.timers[room_id][student_id]["start"] >= self.delay:
             return [hint]
         return []
 
-    def clear(self, room_id):
-        self.timers.pop(room_id, None)
+    def clear(self, room_id, student_id=None):
+        if student_id:
+            if room_id in self.timers:
+                self.timers[room_id].pop(student_id, None)
+        else:
+            self.timers.pop(room_id, None)
 
 class MsgBudget:
     def __init__(self, limit=40, window=1.0):

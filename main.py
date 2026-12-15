@@ -302,26 +302,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 continue
             if frame is None:
                 continue
-            frame["hints"] = hints.update(room_id, hint_for(frame["landmarks"]))
+            frame["hints"] = hints.update(room_id, student_id, hint_for(frame["landmarks"])) 
             if room_id not in reps_state:
                 reps_state[room_id] = {}
             if student_id not in reps_state[room_id]:
                 reps_state[room_id][student_id] = {}
-            # Определяем упражнение по положению тела
-            landmarks = frame["landmarks"]
-            if len(landmarks) > 16:
-                left_shoulder = landmarks[11]
-                right_shoulder = landmarks[12]
-                left_wrist = landmarks[15]
-                right_wrist = landmarks[16]
-                
-                # Если запястья выше плеч — это поднятие рук (pushup)
-                if (left_wrist["y"] < left_shoulder["y"]) and (right_wrist["y"] < right_shoulder["y"]):
-                    exercise = "pushup"
-                else:
-                    exercise = "squat"
-            else:
-                exercise = "squat"
+            exercise = "pushup" if "руки" in str(frame["hints"]) else "squat"
             reps = count_exercise(frame["landmarks"], exercise, reps_state[room_id][student_id])
             if reps > 0:
                 if room_id not in total_reps:
@@ -356,7 +342,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
         pass
     finally:
         if hub.leave(room_id, role, websocket) and role == "student":
-            hints.clear(room_id)
+            hints.clear(room_id, student_id)
             if room_id in room_students and student_id in room_students[room_id]:
                 del room_students[room_id][student_id]
             await hub.to_instructor(room_id, json.dumps({"event": "student_left", "student_id": student_id}))
