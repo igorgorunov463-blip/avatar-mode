@@ -454,20 +454,37 @@ def progress_page(request: Request, student_name: str = ""):
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     
-    cursor.execute("SELECT SUM(rep_count) as total FROM student_progress WHERE student_name = %s", (student_name,))
-    total_reps = cursor.fetchone()["total"] or 0
-    
-    cursor.execute("SELECT COUNT(DISTINCT date) as total FROM student_progress WHERE student_name = %s", (student_name,))
-    total_workouts = cursor.fetchone()["total"] or 0
-    
-    cursor.execute("SELECT exercise_type, SUM(rep_count) as total FROM student_progress WHERE student_name = %s GROUP BY exercise_type ORDER BY total DESC LIMIT 1", (student_name,))
-    best = cursor.fetchone()
-    best_exercise = best["exercise_type"] if best else "Нет данных"
-    
-    cursor.execute("SELECT * FROM student_progress WHERE student_name = %s ORDER BY date DESC LIMIT 10", (student_name,))
-    history = cursor.fetchall()
-    
-    conn.close()
+    # Проверяем, есть ли таблица, и делаем запросы безопасно
+    try:
+        cursor.execute("SELECT SUM(rep_count) as total FROM student_progress WHERE student_name = %s", (student_name,))
+        row = cursor.fetchone()
+        total_reps = row["total"] or 0 if row else 0
+
+        cursor.execute("SELECT COUNT(DISTINCT date) as total FROM student_progress WHERE student_name = %s", (student_name,))
+        row = cursor.fetchone()
+        total_workouts = row["total"] or 0 if row else 0
+
+        cursor.execute(
+            "SELECT exercise_type, SUM(rep_count) as total FROM student_progress "
+            "WHERE student_name = %s GROUP BY exercise_type ORDER BY total DESC LIMIT 1",
+            (student_name,)
+        )
+        best = cursor.fetchone()
+        best_exercise = best["exercise_type"] if best else "Нет данных"
+
+        cursor.execute(
+            "SELECT * FROM student_progress WHERE student_name = %s ORDER BY date DESC LIMIT 10",
+            (student_name,)
+        )
+        history = cursor.fetchall()
+    except Exception as e:
+        print(f"Ошибка прогресса: {e}")
+        total_reps = 0
+        total_workouts = 0
+        best_exercise = "Нет данных"
+        history = []
+    finally:
+        conn.close()
     
     return templates.TemplateResponse(request=request, name="student_progress.html", context={
         "total_reps": total_reps,
