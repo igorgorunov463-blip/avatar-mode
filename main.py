@@ -112,13 +112,20 @@ def demo_login(request: Request):
     cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
     user = cursor.fetchone()
     if not user:
-        cursor.execute("INSERT INTO users (name, email, role, password_hash) VALUES (%s, %s, 'user', %s)", ("Демо Инструктор", "demo@example.com", hash_password("demo123")))
+        cursor.execute(
+            "INSERT INTO users (name, email, role, password_hash) VALUES (%s, %s, 'demo', %s)",
+            ("Демо Инструктор", "demo@example.com", hash_password("demo123"))
+        )
         conn.commit()
         cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
         user = cursor.fetchone()
     conn.close()
+    
     response = RedirectResponse(url="/dashboard")
-    response.set_cookie(key=SESSION_COOKIE, value=make_session(user["id"]), max_age=SESSION_TTL, httponly=True, samesite="lax", secure=True)
+    response.set_cookie(
+        key=SESSION_COOKIE, value=make_session(user["id"]), max_age=SESSION_TTL,
+        httponly=True, samesite="lax", secure=True
+    )
     return response
 
 @app.get("/register", response_class=HTMLResponse)
