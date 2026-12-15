@@ -2,39 +2,31 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>3D Инструктор (Группа + Аудио)</title>
+    <title>3D Инструктор (Группа + Чат)</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #050505; color: white; font-family: sans-serif; }
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
-        .ui-panel { position: absolute; top: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.9); padding: 20px; border-radius: 10px; border: 1px solid #444; max-width: 320px; }
+        
+        /* Панель управления в левом нижнем углу, чтобы не перекрывать чат */
+        .ui-panel { position: absolute; bottom: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.95); padding: 20px; border-radius: 10px; border: 1px solid #444; max-width: 320px; }
+        
         .status { color: #00ff00; font-weight: bold; font-size: 18px; }
         .waiting { color: #ffc107; font-weight: bold; font-size: 18px; }
         .lost { color: #ff4444; font-weight: bold; font-size: 18px; }
-        input { padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 10px; width: 100%; box-sizing: border-box; }
+        
+        input[type="text"] { padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 10px; width: 100%; box-sizing: border-box; }
         button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; }
         button:hover { background: #0056b3; }
         
         .metrics { margin-top: 15px; font-size: 14px; color: #aaa; border-top: 1px solid #444; padding-top: 10px; }
         .metric-value { color: #00ff00; font-weight: bold; }
         
-        #students-grid {
-            position: absolute;
-            bottom: 20px;
-            right: 20px;
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 10px;
-            z-index: 20;
-            max-width: 400px;
-        }
-        .student-card {
-            background: rgba(30,30,30,0.9);
-            padding: 10px;
-            border-radius: 8px;
-            border: 1px solid #444;
-            font-size: 12px;
-            text-align: center;
-        }
+        #chat-container { margin-top: 15px; border-top: 1px solid #444; padding-top: 10px; }
+        #chat-messages { max-height: 120px; overflow-y: auto; background: #111; padding: 5px; border-radius: 5px; font-size: 12px; margin-bottom: 5px; }
+        .chat-msg { color: #ddd; margin-bottom: 3px; }
+        
+        #students-grid { position: absolute; bottom: 20px; right: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; z-index: 20; max-width: 400px; }
+        .student-card { background: rgba(30,30,30,0.9); padding: 10px; border-radius: 8px; border: 1px solid #444; font-size: 12px; text-align: center; }
         .student-card .name { font-weight: bold; color: #00ffff; }
         .student-card .status { font-size: 10px; margin-top: 5px; }
         .student-card .rep-count { font-size: 14px; color: #00ff00; font-weight: bold; }
@@ -51,16 +43,20 @@
             <button onclick="connectToRoom()">Подключиться</button>
         </div>
 
-        <div id="status" class="waiting" style="margin-top: 15px;">Статус: Ожидание ввода ID...</div>
+        <div id="status" class="waiting">Статус: Ожидание ввода ID...</div>
         
         <div class="metrics">
             <div>Задержка: <span id="latencyDisplay" class="metric-value">0</span> мс</div>
             <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
         </div>
+
+        <!-- Чат -->
+        <div id="chat-container">
+            <div id="chat-messages"></div>
+            <input type="text" id="chatInput" placeholder="Написать ученику...">
+            <button onclick="sendMessage()" style="background: #007bff;">Отправить</button>
+        </div>
     </div>
-            <div id="chat-messages" style="max-height: 100px; overflow-y: auto; background: #111; padding: 5px; border-radius: 5px; margin-top: 10px; font-size: 12px;"></div>
-        <input type="text" id="chatInput" placeholder="Написать ученику..." style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 5px;">
-        <button onclick="sendMessage()" style="background: #007bff;">Отправить</button>
 
     <div id="students-grid"></div>
 
@@ -93,7 +89,7 @@
             colorIndex++;
             
             const jointMaterial = new THREE.MeshStandardMaterial({ color: color, emissive: color, roughness: 0.2 });
-            const boneMaterial = new THREE.LineBasicMaterial({ color: color, lineWidth: 3 });
+            const boneMaterial = new THREE.LineBasicMaterial({ color: color });
 
             for (let i = 0; i < 33; i++) {
                 const geometry = new THREE.SphereGeometry(0.1, 16, 16);
@@ -167,7 +163,6 @@
             if (card) {
                 const statusEl = card.querySelector('.status');
                 const repEl = card.querySelector('.rep-count');
-                
                 if (hints && hints.length > 0) {
                     statusEl.textContent = hints[0];
                     statusEl.style.color = '#ffaa00';
@@ -175,7 +170,6 @@
                     statusEl.textContent = 'Всё ок';
                     statusEl.style.color = '#00ff00';
                 }
-                
                 if (repCount !== undefined) {
                     repEl.textContent = repCount;
                 }
@@ -200,10 +194,6 @@
         let ws = null;
         let lastMessageTime = Date.now();
         let studentCount = 0;
-        
-        // --- АУДИО WebRTC ---
-        const peerConnections = {};
-        let instructorStream = null;
 
         const urlParams = new URLSearchParams(window.location.search);
         const roomFromUrl = urlParams.get('room');
@@ -228,14 +218,7 @@
             }
         }
 
-        async function connectWebSocket() {
-            // Получаем микрофон инструктора
-            try {
-                instructorStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            } catch (e) {
-                console.log("Микрофон инструктора не доступен:", e);
-            }
-
+        function connectWebSocket() {
             ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}?role=instructor`);
             
             ws.onopen = () => {
@@ -246,61 +229,22 @@
             ws.onmessage = async (event) => {
                 lastMessageTime = Date.now();
                 const data = JSON.parse(event.data);
-                                if (data.text) {
-                    const chatDiv = document.getElementById('chat-messages');
-                    const msg = document.createElement('div');
-                    msg.innerText = `${data.student_id || 'Инструктор'}: ${data.text}`;
-                    chatDiv.appendChild(msg);
-                    chatDiv.scrollTop = chatDiv.scrollHeight;
-                    return; // Выходим, чтобы не обрабатывать это как скелет
-                }
-                                if (data.text) {
-                    const chatDiv = document.getElementById('chat-messages');
-                    const msg = document.createElement('div');
-                    msg.innerText = `${data.student_id || 'Инструктор'}: ${data.text}`;
-                    chatDiv.appendChild(msg);
-                    chatDiv.scrollTop = chatDiv.scrollHeight;
-                }
                 
-                // Обработка аудио-сигналов от ученика
-                if (data.type === "offer") {
-                    const studentId = data.student_id || "default";
-                    const pc = new RTCPeerConnection({
-                        iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
-                    });
-                    peerConnections[studentId] = pc;
+                // --- ЧАТ: ОБРАБОТКА ВХОДЯЩИХ СООБЩЕНИЙ ---
+                if (data.text) {
+                    const chatDiv = document.getElementById('chat-messages');
+                    const msg = document.createElement('div');
+                    msg.className = 'chat-msg';
+                    msg.innerText = `${data.student_id || 'Ученик'}: ${data.text}`;
+                    chatDiv.appendChild(msg);
+                    chatDiv.scrollTop = chatDiv.scrollHeight;
+                    return;
+                }
 
-                    if (instructorStream) {
-                        instructorStream.getTracks().forEach(track => pc.addTrack(track, instructorStream));
-                    }
-
-                    pc.onicecandidate = (e) => {
-                        if (e.candidate) {
-                            ws.send(JSON.stringify({ type: "ice", candidate: e.candidate, student_id: studentId }));
-                        }
-                    };
-
-                    pc.ontrack = (e) => {
-                        const remoteStream = e.streams[0];
-                        const audioEl = document.createElement("audio");
-                        audioEl.srcObject = remoteStream;
-                        audioEl.autoplay = true;
-                        document.body.appendChild(audioEl);
-                    };
-
-                    await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
-                    const answer = await pc.createAnswer();
-                    await pc.setLocalDescription(answer);
-                    ws.send(JSON.stringify({ type: "answer", sdp: answer, student_id: studentId }));
-                } else if (data.type === "ice") {
-                    const studentId = data.student_id || "default";
-                    if (peerConnections[studentId]) {
-                        await peerConnections[studentId].addIceCandidate(new RTCIceCandidate(data.candidate));
-                    }
-                } else if (data.students) {
+                // --- АУДИО / ВИДЕО ---
+                if (data.students) {
                     studentCount = data.students.length;
                     document.getElementById('status').innerText = `Статус: Учеников в сети: ${studentCount}`;
-                    
                     data.students.forEach(student => {
                         if (student.landmarks) {
                             update3DModel(student.student_id, student.landmarks, student.hints, student.rep_count);
@@ -332,7 +276,6 @@
                 if (card) {
                     const repEl = card.querySelector('.rep-count');
                     const repCount = parseInt(repEl.textContent) || 0;
-                    
                     if (repCount > 0) {
                         try {
                             await fetch(`/save_result?student_name=${encodeURIComponent(studentId)}&rep_count=${repCount}`, { method: 'POST' });
@@ -344,14 +287,23 @@
             }
             alert("Результаты всех учеников сохранены!");
         }
-              function sendMessage() {
+
+        // --- ЧАТ: ОТПРАВКА СООБЩЕНИЙ ---
+        function sendMessage() {
             const input = document.getElementById('chatInput');
             const text = input.value.trim();
             if (text && ws && ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ text: text }));
+                // Добавляем в свой чат, чтобы видеть, что отправил
+                const chatDiv = document.getElementById('chat-messages');
+                const msg = document.createElement('div');
+                msg.className = 'chat-msg';
+                msg.innerText = `Вы: ${text}`;
+                chatDiv.appendChild(msg);
+                chatDiv.scrollTop = chatDiv.scrollHeight;
                 input.value = '';
             }
-        }  
+        }
     </script>
 </body>
 </html>
