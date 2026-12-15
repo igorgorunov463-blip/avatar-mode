@@ -307,7 +307,21 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 reps_state[room_id] = {}
             if student_id not in reps_state[room_id]:
                 reps_state[room_id][student_id] = {}
-            exercise = "pushup" if "руки" in str(frame["hints"]) else "squat"
+            # Определяем упражнение по положению тела
+            landmarks = frame["landmarks"]
+            if len(landmarks) > 16:
+                left_shoulder = landmarks[11]
+                right_shoulder = landmarks[12]
+                left_wrist = landmarks[15]
+                right_wrist = landmarks[16]
+                
+                # Если запястья выше плеч — это поднятие рук (pushup)
+                if (left_wrist["y"] < left_shoulder["y"]) and (right_wrist["y"] < right_shoulder["y"]):
+                    exercise = "pushup"
+                else:
+                    exercise = "squat"
+            else:
+                exercise = "squat"
             reps = count_exercise(frame["landmarks"], exercise, reps_state[room_id][student_id])
             if reps > 0:
                 if room_id not in total_reps:
