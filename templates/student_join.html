@@ -12,7 +12,9 @@
         
         <input type="text" id="studentName" placeholder="Ваше имя" class="w-full p-3 mb-4 bg-zinc-800 rounded-lg text-white placeholder-zinc-500 border border-zinc-700">
         
-               <div id="status" style="color: #ffc107; margin-top: 10px; font-weight: bold;">Загрузка камеры...</div>
+        <button onclick="joinLesson()" class="w-full p-4 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold text-xl transition">
+            🎥 Войти в занятие
+        </button>
         
         <div id="status" class="mt-4 text-yellow-400 font-bold hidden"></div>
     </div>
@@ -21,44 +23,11 @@
         const roomId = "{{ room_id }}";
         const roomToken = "{{ token }}";
 
-        async function startCamera() {
-            
-            const statusDiv = document.getElementById('status');
-            
-            statusDiv.classList.remove('hidden');
-            statusDiv.innerText = "Запрос доступа к камере...";
-            statusDiv.className = "mt-4 text-yellow-400 font-bold";
-
-            try {
-                // Запрашиваем камеру один раз
-                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-                
-                // Останавливаем поток (он нам нужен был только для разрешения)
-                stream.getTracks().forEach(track => track.stop());
-                
-                statusDiv.innerText = "Камера разрешена! Переход...";
-                statusDiv.className = "mt-4 text-green-400 font-bold";
-                
-                // Переходим на 3D-аватар с токеном и именем
-                window.location.href = `/static/3d_avatar_student.html?room=${encodeURIComponent(roomId)}&t=${encodeURIComponent(roomToken)}&student_id=${encodeURIComponent(studentName)}`;
-                
-            } catch (e) {
-                document.getElementById('status').innerHTML = `
-                    <div class="bg-red-900/50 border border-red-500 p-4 rounded-lg text-left mt-4">
-                        <h3 class="text-red-400 font-bold mb-2">Ой! Камера не работает 😢</h3>
-                        <p class="text-sm text-gray-300 mb-2">Пожалуйста, проверьте:</p>
-                        <ul class="text-sm text-gray-300 list-disc pl-5">
-                            <li>Вы нажали «Разрешить» при запросе доступа?</li>
-                            <li>Камера не занята другой программой (например, Zoom)?</li>
-                            <li>Если вы в Safari, нажмите на иконку замка в адресной строке и разрешите камеру.</li>
-                        </ul>
-                        <button onclick="location.reload()" class="mt-4 bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded w-full">Попробовать снова</button>
-                    </div>
-                `;
-            }
+        function joinLesson() {
+            const studentName = document.getElementById('studentName').value.trim() || "Ученик";
+            // Переходим на 3D-аватар, где камера запустится автоматически
+            window.location.href = `/static/3d_avatar_student.html?room=${encodeURIComponent(roomId)}&t=${encodeURIComponent(roomToken)}&student_id=${encodeURIComponent(studentName)}`;
         }
-                // Автоматический запуск камеры при загрузке страницы
-        window.onload = startStudent;
     </script>
 </body>
 </html>
