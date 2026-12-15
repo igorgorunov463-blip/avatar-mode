@@ -120,7 +120,6 @@ def demo_login(request: Request):
         cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
         user = cursor.fetchone()
     conn.close()
-    
     response = RedirectResponse(url="/dashboard")
     response.set_cookie(
         key=SESSION_COOKIE, value=make_session(user["id"]), max_age=SESSION_TTL,
@@ -149,7 +148,10 @@ def create_user(user: UserCreate):
     conn = get_db_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute("INSERT INTO users (name, email, role, password_hash) VALUES (%s, %s, 'user', %s)", (name, email, hash_password(user.password)))
+        cursor.execute(
+            "INSERT INTO users (name, email, role, password_hash) VALUES (%s, %s, 'user', %s)",
+            (name, email, hash_password(user.password))
+        )
         conn.commit()
         return {"message": f"Пользователь {name} создан!"}
     except psycopg2.IntegrityError:
@@ -208,8 +210,15 @@ def create_room(request: Request):
     user_id = current_user(request)
     if not user_id:
         return JSONResponse({"error": "Не авторизован"}, status_code=401)
+    
     conn = get_db_connection()
-    cursor = conn.cursor()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute("SELECT role FROM users WHERE id = %s", (user_id,))
+    user = cursor.fetchone()
+    if user and user["role"] == "demo":
+        conn.close()
+        return JSONResponse({"error": "Демо-режим: создание комнат недоступно"}, status_code=403)
+    
     cursor.execute("DELETE FROM rooms WHERE created_at < NOW() - INTERVAL '12 hours'")
     conn.commit()
     room_id = "room_" + secrets.token_urlsafe(9)
@@ -264,11 +273,19 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
     await websocket.accept()
     await hub.join(room_id, role, websocket)
     budget = MsgBudget()
+    
     if role == "student":
         if room_id not in room_students:
             room_students[room_id] = {}
+        
+        # Проверка на дублирование student_id
+        if student_id in room_students[room_id]:
+            await websocket.close(code=1008)
+            return
+        
         room_students[room_id][student_id] = {"landmarks": None, "hints": [], "rep_count": 0, "ws": websocket}
         await hub.to_instructor(room_id, json.dumps({"event": "student_joined", "student_id": student_id}))
+    
     try:
         while True:
             data = await websocket.receive_text()
@@ -280,7 +297,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             try:
                 payload = json.loads(data)
                 
-                # --- ЧАТ (ОБА НАПРАВЛЕНИЯ) ---
                 if "text" in payload:
                     if role == "student":
                         await hub.to_instructor(room_id, json.dumps({"text": payload["text"], "student_id": student_id}))
@@ -294,13 +310,11 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                                         pass
                     continue
                 
-                # --- АУДИО ---
                 if "type" in payload and payload["type"] in ("offer", "answer", "ice"):
                     if role == "student":
                         await hub.to_instructor(room_id, json.dumps(payload))
                     continue
 
-                # --- СКЕЛЕТ (только от ученика) ---
                 if role != "student":
                     continue
 
@@ -309,7 +323,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 continue
             if frame is None:
                 continue
-            frame["hints"] = hints.update(room_id, student_id, hint_for(frame["landmarks"])) 
+            frame["hints"] = hints.update(room_id, student_id, hint_for(frame["landmarks"]))
             if room_id not in reps_state:
                 reps_state[room_id] = {}
             if student_id not in reps_state[room_id]:
@@ -363,10 +377,19 @@ def save_result(request: Request, student_name: str = "Ученик", rep_count:
     user_id = current_user(request)
     if not user_id:
         return JSONResponse({"error": "Не авторизован"}, status_code=401)
-    if rep_count <= 0:
-        return {"message": "Нет повторений для сохранения"}
+    
     conn = get_db_connection()
-    cursor = conn.cursor()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute("SELECT role FROM users WHERE id = %s", (user_id,))
+    user = cursor.fetchone()
+    if user and user["role"] == "demo":
+        conn.close()
+        return JSONResponse({"error": "Демо-режим: сохранение недоступно"}, status_code=403)
+    
+    if rep_count <= 0:
+        conn.close()
+        return {"message": "Нет повторений для сохранения"}
+    
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("INSERT INTO exercise_results (user_id, student_name, exercise_type, date, rep_count) VALUES (%s, %s, %s, %s, %s)", (user_id, student_name, exercise_type, now, rep_count))
     conn.commit()
@@ -396,7 +419,7 @@ def progress_page(request: Request, student_name: str = ""):
     try:
         cursor.execute("SELECT SUM(rep_count) as total FROM student_progress WHERE student_name = %s", (student_name,))
         row = cursor.fetchone()
-        total_reps = row["total"] or 0 if row else 0
+        total_reps_val = row["total"] or 0 if row else 0
         cursor.execute("SELECT COUNT(DISTINCT date) as total FROM student_progress WHERE student_name = %s", (student_name,))
         row = cursor.fetchone()
         total_workouts = row["total"] or 0 if row else 0
@@ -407,13 +430,13 @@ def progress_page(request: Request, student_name: str = ""):
         history = cursor.fetchall()
     except Exception as e:
         print(f"Ошибка прогресса: {e}")
-        total_reps = 0
+        total_reps_val = 0
         total_workouts = 0
         best_exercise = "Нет данных"
         history = []
     finally:
         conn.close()
-    return templates.TemplateResponse(request=request, name="student_progress.html", context={"total_reps": total_reps, "total_workouts": total_workouts, "best_exercise": best_exercise, "history": history})
+    return templates.TemplateResponse(request=request, name="student_progress.html", context={"total_reps": total_reps_val, "total_workouts": total_workouts, "best_exercise": best_exercise, "history": history})
 
 @app.get("/student_info", response_class=HTMLResponse)
 def student_info_page(request: Request):
