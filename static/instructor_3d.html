@@ -58,6 +58,9 @@
             <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
         </div>
     </div>
+            <div id="chat-messages" style="max-height: 100px; overflow-y: auto; background: #111; padding: 5px; border-radius: 5px; margin-top: 10px; font-size: 12px;"></div>
+        <input type="text" id="chatInput" placeholder="Написать ученику..." style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 5px;">
+        <button onclick="sendMessage()" style="background: #007bff;">Отправить</button>
 
     <div id="students-grid"></div>
 
@@ -243,6 +246,13 @@
             ws.onmessage = async (event) => {
                 lastMessageTime = Date.now();
                 const data = JSON.parse(event.data);
+                                if (data.text) {
+                    const chatDiv = document.getElementById('chat-messages');
+                    const msg = document.createElement('div');
+                    msg.innerText = `${data.student_id || 'Инструктор'}: ${data.text}`;
+                    chatDiv.appendChild(msg);
+                    chatDiv.scrollTop = chatDiv.scrollHeight;
+                }
                 
                 // Обработка аудио-сигналов от ученика
                 if (data.type === "offer") {
@@ -325,6 +335,14 @@
                 }
             }
             alert("Результаты всех учеников сохранены!");
+        }
+                function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            if (text && ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ text: text }));
+                input.value = '';
+            }
         }
     </script>
 </body>
