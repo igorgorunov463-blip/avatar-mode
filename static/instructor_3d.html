@@ -252,6 +252,14 @@
                     msg.innerText = `${data.student_id || 'Инструктор'}: ${data.text}`;
                     chatDiv.appendChild(msg);
                     chatDiv.scrollTop = chatDiv.scrollHeight;
+                    return; // Выходим, чтобы не обрабатывать это как скелет
+                }
+                                if (data.text) {
+                    const chatDiv = document.getElementById('chat-messages');
+                    const msg = document.createElement('div');
+                    msg.innerText = `${data.student_id || 'Инструктор'}: ${data.text}`;
+                    chatDiv.appendChild(msg);
+                    chatDiv.scrollTop = chatDiv.scrollHeight;
                 }
                 
                 // Обработка аудио-сигналов от ученика
@@ -336,14 +344,14 @@
             }
             alert("Результаты всех учеников сохранены!");
         }
-                function sendMessage() {
+              function sendMessage() {
             const input = document.getElementById('chatInput');
             const text = input.value.trim();
             if (text && ws && ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ text: text }));
                 input.value = '';
             }
-        }
+        }  
     </script>
 </body>
 </html>
