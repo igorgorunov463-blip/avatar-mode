@@ -47,7 +47,8 @@ def hint_for(landmarks):
 class HintTracker:
     def __init__(self, delay=1.5):
         self.delay = delay
-        self.timers = {}  # { room_id: { student_id: { hint, start } } }
+        # { room_id: { student_id: { hint, start } } }
+        self.timers = {}
 
     def update(self, room_id, student_id, hints):
         now = time.time()
@@ -126,7 +127,7 @@ def origin_ok(origin, host, allowed_origins):
 def count_exercise(landmarks, exercise_type, state):
     """
     Считает повторения для разных упражнений.
-    state — словарь для хранения предыдущего состояния (например, был ли человек внизу).
+    state — словарь для хранения предыдущего состояния.
     """
     if not landmarks or len(landmarks) < 33:
         return 0
@@ -138,6 +139,8 @@ def count_exercise(landmarks, exercise_type, state):
         right_hip = landmarks[24]
         left_knee = landmarks[25]
         right_knee = landmarks[26]
+        left_wrist = landmarks[15]
+        right_wrist = landmarks[16]
         
         shoulder_y = (left_shoulder["y"] + right_shoulder["y"]) / 2
         hip_y = (left_hip["y"] + right_hip["y"]) / 2
@@ -154,9 +157,7 @@ def count_exercise(landmarks, exercise_type, state):
             return 0
             
         elif exercise_type == "pushup":
-            # Поднятие рук: запястье выше плеча
-            left_wrist = landmarks[15]
-            right_wrist = landmarks[16]
+            # Поднятие рук: оба запястья выше плеч
             is_up = (left_wrist["y"] < left_shoulder["y"]) and (right_wrist["y"] < right_shoulder["y"])
             if is_up and not state.get("arms_up", False):
                 state["arms_up"] = True
