@@ -5,12 +5,12 @@
 ## Возможности
 
 - Вход ученика без регистрации (по ссылке)
-- 3D-аватар (Three.js + MediaPipe)
-- Групповой режим (несколько учеников)
-- Подсказки по технике (на сервере)
+- 3D-аватар (Three.js + MediaPipe Pose)
+- Групповой режим (несколько учеников одновременно)
+- Подсказки по технике (расчёт на сервере)
 - Текстовый чат в обе стороны
 - Прогресс ученика и история занятий
-- Безопасность: scrypt, подписанные сессии, защита от XSS
+- Безопасность: scrypt, подписанные сессии, защита от XSS и SSRF
 
 ## Стек
 
@@ -20,8 +20,11 @@
 - Three.js + MediaPipe Pose
 - Tailwind CSS
 
-## Запуск
+## Переменные окружения
 
-1. Установите зависимости:
-   ```bash
-   pip install -r requirements.txt
+Создайте файл `.env` на основе `.env.example`:
+
+```env
+DATABASE_URL=postgresql://user:password@host:5432/dbname
+SECRET_KEY=your-secret-key-here
+ALLOWED_ORIGINS=https://your-domain.com

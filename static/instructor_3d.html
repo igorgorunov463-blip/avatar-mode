@@ -2,27 +2,40 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>3D Инструктор (Группа + Чат)</title>
+    <title>3D Инструктор</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #050505; color: white; font-family: sans-serif; }
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
-        .ui-panel { position: absolute; bottom: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.95); padding: 20px; border-radius: 10px; border: 1px solid #444; max-width: 320px; }
+        .ui-panel { position: absolute; top: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.9); padding: 20px; border-radius: 10px; border: 1px solid #444; max-width: 320px; }
         .status { color: #00ff00; font-weight: bold; font-size: 18px; }
         .waiting { color: #ffc107; font-weight: bold; font-size: 18px; }
-        .lost { color: #ff4444; font-weight: bold; font-size: 18px; }
-        input[type="text"] { padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 10px; width: 100%; box-sizing: border-box; }
+        input { padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 10px; width: 100%; box-sizing: border-box; }
         button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; }
         button:hover { background: #0056b3; }
+        
+        /* Плашка с подсказками */
+        #hints-container {
+            display: none;
+            background: rgba(220, 38, 38, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #ff0000;
+            margin-top: 20px;
+            animation: pulse 2s infinite;
+        }
+        #hints-container h3 { margin: 0 0 5px 0; font-size: 18px; color: white; }
+        #hints-list { margin: 0; padding-left: 0; list-style: none; font-size: 16px; color: white; font-weight: bold; }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.8; }
+            100% { opacity: 1; }
+        }
+
+        /* Метрики */
         .metrics { margin-top: 15px; font-size: 14px; color: #aaa; border-top: 1px solid #444; padding-top: 10px; }
         .metric-value { color: #00ff00; font-weight: bold; }
-        #chat-container { margin-top: 15px; border-top: 1px solid #444; padding-top: 10px; }
-        #chat-messages { max-height: 120px; overflow-y: auto; background: #111; padding: 5px; border-radius: 5px; font-size: 12px; margin-bottom: 5px; }
-        .chat-msg { color: #ddd; margin-bottom: 3px; }
-        #students-grid { position: absolute; bottom: 20px; right: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; z-index: 20; max-width: 400px; }
-        .student-card { background: rgba(30,30,30,0.9); padding: 10px; border-radius: 8px; border: 1px solid #444; font-size: 12px; text-align: center; }
-        .student-card .name { font-weight: bold; color: #00ffff; }
-        .student-card .status { font-size: 10px; margin-top: 5px; }
-        .student-card .rep-count { font-size: 14px; color: #00ff00; font-weight: bold; }
+        .rep-counter { margin-top: 8px; font-size: 18px; color: #00ff00; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -30,30 +43,38 @@
 
     <div class="ui-panel">
         <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Инструктор</h1>
+        
+        <!-- Поле ввода (скроется, если ID придет из ссылки) -->
         <div id="input-container">
             <input type="text" id="roomInput" placeholder="Введите ID (room_1234)">
             <button onclick="connectToRoom()">Подключиться</button>
         </div>
-        <div id="status" class="waiting">Статус: Ожидание ввода ID...</div>
-        <div class="metrics">
-            <div>Задержка: <span id="latencyDisplay" class="metric-value">0</span> мс</div>
-            <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
+
+        <div id="status" class="waiting" style="margin-top: 15px;">Статус: Ожидание ввода ID...</div>
+        
+        <!-- Плашка подсказок -->
+        <div id="hints-container">
+            <h3>⚠️ Внимание:</h3>
+            <ul id="hints-list"></ul>
         </div>
-        <div id="chat-container">
-            <div id="chat-messages"></div>
-            <input type="text" id="chatInput" placeholder="Написать ученику...">
-            <button onclick="sendMessage()" style="background: #007bff;">Отправить</button>
+
+        <!-- Метрики -->
+        <div class="metrics">
+            <div>FPS: <span id="fpsDisplay" class="metric-value">0</span></div>
+            <div>Задержка: <span id="latencyDisplay" class="metric-value">0</span> мс</div>
+            <!-- Счетчик повторений -->
+            <div class="rep-counter">Повторений: <span id="repCountDisplay">0</span></div>
         </div>
     </div>
-
-    <div id="students-grid"></div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
     <script>
+        // --- ИНИЦИАЛИЗАЦИЯ 3D ---
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 25;
+        camera.position.z = 15;
+        
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         document.getElementById('canvas-container').appendChild(renderer.domElement);
@@ -64,104 +85,33 @@
         dirLight.position.set(10, 10, 10);
         scene.add(dirLight);
 
-        const studentSkeletons = {}; 
-        const colors = [0xff00ff, 0x00ffff, 0xffaa00, 0x00ff00, 0xffff00, 0xff5555, 0x00ffaa, 0xaa00ff, 0xff8800];
-        let colorIndex = 0;
+        const jointMaterial = new THREE.MeshBasicMaterial({ color: 0x00ffff }); 
+        const boneMaterial = new THREE.LineBasicMaterial({ color: 0xff00ff, lineWidth: 3 });
 
-        function createSkeleton(studentId) {
-            const joints = {};
-            const bones = [];
-            const color = colors[colorIndex % colors.length];
-            colorIndex++;
-            const jointMaterial = new THREE.MeshStandardMaterial({ color: color, emissive: color, roughness: 0.2 });
-            const boneMaterial = new THREE.LineBasicMaterial({ color: color });
+        const joints = {};
+        const bones = [];
 
-            for (let i = 0; i < 33; i++) {
-                const geometry = new THREE.SphereGeometry(0.1, 16, 16);
-                const sphere = new THREE.Mesh(geometry, jointMaterial);
-                sphere.visible = false;
-                scene.add(sphere);
-                joints[i] = sphere;
-            }
-
-            const connections = [
-                [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
-                [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
-                [27, 31], [28, 32], [11, 0], [12, 0]
-            ];
-            
-            connections.forEach(pair => {
-                const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
-                const line = new THREE.Line(geometry, boneMaterial);
-                line.visible = false;
-                scene.add(line);
-                bones.push({ line: line, pair: pair });
-            });
-
-            studentSkeletons[studentId] = { joints, bones, color };
-            
-            const grid = document.getElementById('students-grid');
-            const card = document.createElement('div');
-            card.className = 'student-card';
-            card.id = `card-${studentId}`;
-            
-            // БЕЗОПАСНОЕ СОЗДАНИЕ КАРТОЧКИ (без innerHTML)
-            const nameDiv = document.createElement('div');
-            nameDiv.className = 'name';
-            nameDiv.textContent = studentId;
-            const statusDiv = document.createElement('div');
-            statusDiv.className = 'status';
-            statusDiv.style.color = '#00ff00';
-            statusDiv.textContent = 'В сети';
-            const repDiv = document.createElement('div');
-            repDiv.className = 'rep-count';
-            repDiv.textContent = '0';
-            card.appendChild(nameDiv);
-            card.appendChild(statusDiv);
-            card.appendChild(repDiv);
-            grid.appendChild(card);
+        for (let i = 0; i < 33; i++) {
+            const geometry = new THREE.SphereGeometry(0.1, 16, 16);
+            const sphere = new THREE.Mesh(geometry, jointMaterial);
+            sphere.visible = false;
+            scene.add(sphere);
+            joints[i] = sphere;
         }
 
-        function update3DModel(studentId, landmarks, hints, repCount) {
-            if (!studentSkeletons[studentId]) createSkeleton(studentId);
-            const skeleton = studentSkeletons[studentId];
-            for (let i = 0; i < 33; i++) {
-                if (landmarks[i]) {
-                    const lm = landmarks[i];
-                    skeleton.joints[i].visible = true;
-                    const x = (lm.x - 0.5) * 5;
-                    const y = -(lm.y - 0.5) * 5; 
-                    const z = lm.z * 5;
-                    skeleton.joints[i].position.set(x, y, z);
-                } else {
-                    skeleton.joints[i].visible = false;
-                }
-            }
-            skeleton.bones.forEach(bone => {
-                const p1 = skeleton.joints[bone.pair[0]].position;
-                const p2 = skeleton.joints[bone.pair[1]].position;
-                if (skeleton.joints[bone.pair[0]].visible && skeleton.joints[bone.pair[1]].visible) {
-                    bone.line.visible = true;
-                    const points = [p1, p2];
-                    bone.line.geometry.setFromPoints(points);
-                } else {
-                    bone.line.visible = false;
-                }
-            });
-            const card = document.getElementById(`card-${studentId}`);
-            if (card) {
-                const statusEl = card.querySelector('.status');
-                const repEl = card.querySelector('.rep-count');
-                if (hints && hints.length > 0) {
-                    statusEl.textContent = hints[0];
-                    statusEl.style.color = '#ffaa00';
-                } else {
-                    statusEl.textContent = 'Всё ок';
-                    statusEl.style.color = '#00ff00';
-                }
-                if (repCount !== undefined) repEl.textContent = repCount;
-            }
-        }
+        const connections = [
+            [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
+            [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
+            [27, 31], [28, 32], [11, 0], [12, 0]
+        ];
+        
+        connections.forEach(pair => {
+            const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
+            const line = new THREE.Line(geometry, boneMaterial);
+            line.visible = false;
+            scene.add(line);
+            bones.push({ line: line, pair: pair });
+        });
 
         function animate() {
             requestAnimationFrame(animate);
@@ -175,20 +125,20 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
+        // --- ЛОГИКА ПОДКЛЮЧЕНИЯ ---
         let currentRoom = "";
         let isConnected = false;
-        let ws = null;
-        let lastMessageTime = Date.now();
-        let studentCount = 0;
 
+        // Проверяем, есть ли ID комнаты в ссылке (если пришли из кабинета)
         const urlParams = new URLSearchParams(window.location.search);
         const roomFromUrl = urlParams.get('room');
+
         if (roomFromUrl) {
+            // Если ID есть, сразу подключаемся
             currentRoom = roomFromUrl;
             isConnected = true;
-            document.getElementById('input-container').style.display = 'none';
-            document.getElementById('status').innerText = "Ожидание учеников...";
-            connectWebSocket();
+            document.getElementById('input-container').style.display = 'none'; // Скрываем поле ввода
+            document.getElementById('status').innerText = "Ожидание ученика " + currentRoom + "...";
         }
 
         function connectToRoom() {
@@ -196,99 +146,94 @@
             if (inputVal) {
                 currentRoom = inputVal;
                 isConnected = true;
-                document.getElementById('status').innerText = "Ожидание учеников...";
-                connectWebSocket();
+                document.getElementById('status').innerText = "Ожидание ученика " + currentRoom + "...";
+                document.getElementById('status').className = "waiting";
             } else {
                 alert("Введите ID комнаты!");
             }
         }
 
-        function connectWebSocket() {
-            ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}?role=instructor`);
-            ws.onopen = () => {
-                lastMessageTime = Date.now();
-                document.getElementById('status').innerText = "Статус: Подключено, ждем учеников...";
-            };
-            ws.onmessage = async (event) => {
-                lastMessageTime = Date.now();
-                const data = JSON.parse(event.data);
-                
-                // --- ЧАТ ---
-                if (data.text) {
-                    const chatDiv = document.getElementById('chat-messages');
-                    const msg = document.createElement('div');
-                    msg.className = 'chat-msg';
-                    msg.innerText = `${data.student_id || 'Ученик'}: ${data.text}`;
-                    chatDiv.appendChild(msg);
-                    chatDiv.scrollTop = chatDiv.scrollHeight;
-                    return;
-                }
-
-                if (data.students) {
-                    studentCount = data.students.length;
-                    document.getElementById('status').innerText = `Статус: Учеников в сети: ${studentCount}`;
-                    data.students.forEach(student => {
-                        if (student.landmarks) update3DModel(student.student_id, student.landmarks, student.hints, student.rep_count);
-                    });
-                }
-            };
-            ws.onclose = () => {
-                document.getElementById('status').innerText = "Статус: Связь потеряна";
-                document.getElementById('status').className = "lost";
-            };
-        }
+        // --- МЕТРИКИ ---
+        let frames = 0;
+        let lastTime = performance.now();
 
         setInterval(() => {
-            if (isConnected && Date.now() - lastMessageTime > 5000) {
-                document.getElementById('status').innerText = "Статус: Связь потеряна";
-                document.getElementById('status').className = "lost";
-            }
+            const now = performance.now();
+            const fps = Math.round((frames * 1000) / (now - lastTime));
+            document.getElementById('fpsDisplay').innerText = fps;
+            frames = 0;
+            lastTime = now;
         }, 1000);
 
-        async function saveResult() {
-            if (studentCount === 0) {
-                alert("Нет учеников для сохранения");
-                return;
-            }
-            for (const studentId in studentSkeletons) {
-                const card = document.getElementById(`card-${studentId}`);
-                if (card) {
-                    const repEl = card.querySelector('.rep-count');
-                    const repCount = parseInt(repEl.textContent) || 0;
-                    if (repCount > 0) {
-                        try {
-                            await fetch(`/save_result?student_name=${encodeURIComponent(studentId)}&rep_count=${repCount}`, { method: 'POST' });
-                        } catch (e) {
-                            console.error(`Ошибка сохранения для ${studentId}:`, e);
-                        }
+        async function fetchSkeleton() {
+            if (!isConnected) return; 
+
+            const start = performance.now();
+
+            try {
+                const response = await fetch('/get_skeleton/' + currentRoom);
+                const data = await response.json();
+                
+                const end = performance.now();
+                document.getElementById('latencyDisplay').innerText = Math.round(end - start);
+
+                if (data && data.data) {
+                    document.getElementById('status').innerText = "Статус: Ученик в сети!";
+                    document.getElementById('status').className = "status";
+                    update3DModel(data.data);
+
+                    // Обновляем счетчик повторений
+                    document.getElementById('repCountDisplay').innerText = data.rep_count || 0;
+
+                    // Обновление плашки с подсказками
+                    const hintsContainer = document.getElementById('hints-container');
+                    const hintsList = document.getElementById('hints-list');
+                    
+                    if (data.hints && data.hints.length > 0) {
+                        hintsContainer.style.display = 'block';
+                        hintsList.innerHTML = data.hints.map(h => `<li>${h}</li>`).join('');
+                    } else {
+                        hintsContainer.style.display = 'none';
                     }
                 }
-            }
-            alert("Результаты всех учеников сохранены!");
-        }
-
-        // --- ЧАТ: ОТПРАВКА ---
-        function sendMessage() {
-            const input = document.getElementById('chatInput');
-            const text = input.value.trim();
-            if (text && ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ text: text }));
-                const chatDiv = document.getElementById('chat-messages');
-                const msg = document.createElement('div');
-                msg.className = 'chat-msg';
-                msg.innerText = `Вы: ${text}`;
-                chatDiv.appendChild(msg);
-                chatDiv.scrollTop = chatDiv.scrollHeight;
-                input.value = '';
+            } catch (e) {
+                console.log("Ошибка получения:", e);
             }
         }
 
-        // Enter для отправки
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && document.activeElement.id === 'chatInput') {
-                sendMessage();
+        setInterval(fetchSkeleton, 100);
+
+        function update3DModel(landmarks) {
+            frames++;
+
+            for (let i = 0; i < 33; i++) {
+                if (landmarks[i]) {
+                    const lm = landmarks[i];
+                    joints[i].visible = true;
+                    
+                    const x = (lm.x - 0.5) * 3;
+                    const y = -(lm.y - 0.5) * 3; 
+                    const z = lm.z * 3;
+
+                    joints[i].position.set(x, y, z);
+                } else {
+                    joints[i].visible = false;
+                }
             }
-        });
+
+            bones.forEach(bone => {
+                const p1 = joints[bone.pair[0]].position;
+                const p2 = joints[bone.pair[1]].position;
+                
+                if (joints[bone.pair[0]].visible && joints[bone.pair[1]].visible) {
+                    bone.line.visible = true;
+                    const points = [p1, p2];
+                    bone.line.geometry.setFromPoints(points);
+                } else {
+                    bone.line.visible = false;
+                }
+            });
+        }
     </script>
 </body>
 </html>
