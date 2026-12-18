@@ -148,6 +148,14 @@
         }
 
         async function startStudent() {
+                            // Запрос на блокировку экрана
+                try {
+                    if ('wakeLock' in navigator) {
+                        await navigator.wakeLock.request('screen');
+                    }
+                } catch (e) {
+                    console.log('Wake Lock не доступен:', e);
+                }
             document.getElementById('status').innerText = "Загрузка камеры...";
             document.getElementById('status').style.color = "#ffc107";
             try {
@@ -156,6 +164,7 @@
                 document.getElementById('framing-hint').style.display = 'flex';
                 ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}?role=student&t=${roomToken}&student_id=${encodeURIComponent(studentId)}`);
                 ws.onopen = () => {
+                    reconnectAttempts = 0;
                     document.getElementById('status').innerText = "Статус: В эфире! (Данные идут)";
                     document.getElementById('status').style.color = "#28a745";
                 };
@@ -180,9 +189,17 @@
                     } catch (e) {}
                 };
                 ws.onclose = () => {
-                    document.getElementById('status').innerText = "Связь прервана";
-                    document.getElementById('status').style.color = "#ffc107";
-                };
+                    if (reconnectAttempts < maxReconnectAttempts) {
+                            reconnectAttempts++;
+                            const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 10000);
+                    document.getElementById('status').innerText = `Связь прервана. Переподключение через ${Math.round(delay/1000)} сек...`;
+                   document.getElementById('status').style.color = "#ffc107";
+                            setTimeout(connectWebSocket, delay);
+                        } else {
+                             document.getElementById('status').innerText = "Связь потеряна. Обновите страницу.";
+                            document.getElementById('status').style.color = "#dc3545";
+                        }
+                    };
                 const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
                 pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
                 pose.onResults((results) => {
@@ -243,7 +260,15 @@
                     }
                 });
                 const cameraUtils = new Camera(video, { onFrame: async () => { await pose.send({image: video}); }, width: 640, height: 480 });
-                cameraUtils.start();
+                cameraUtils.start(); 
+                try {
+                    if ('wakeLock' in navigator) {
+                        await navigator.wakeLock.request('screen');
+                    }
+                } catch (e) {
+                    console.log('Wake Lock не доступен:', e);
+                }
+                
             } catch (e) {
                 document.getElementById('status').innerText = "Ошибка: " + e.message;
                 document.getElementById('status').style.color = "#dc3545";
