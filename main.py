@@ -20,8 +20,8 @@ import uuid
 from urllib.parse import urlparse
 
 from ws_guard import (
-    MAX_BYTES, clean_frame, hint_for, HintTracker, MsgBudget, RoomHub,
-    same_token, origin_ok, count_exercise
+    MAX_BYTES, clean_frame, HintTracker, MsgBudget, RoomHub,
+    same_token, origin_ok
 )
 from security import (
     SESSION_COOKIE, SESSION_TTL, login_limiter, hash_password, verify_password,
@@ -246,7 +246,6 @@ def join_room(request: Request, room_id: str, t: str = ""):
     return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id, "token": t})
 
 hub = RoomHub()
-hints = HintTracker(delay=1.5)
 ALLOWED_ORIGINS = tuple(o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip())
 room_students = {} 
 reps_state = {}
@@ -278,10 +277,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
     if role == "student":
         if room_id not in room_students:
             room_students[room_id] = {}
-        
-        # Генерируем уникальный ID на сервере
         unique_id = f"{student_id}_{uuid.uuid4().hex[:6]}"
-        
         room_students[room_id][unique_id] = {"landmarks": None, "hints": [], "rep_count": 0, "ws": websocket}
         await hub.to_instructor(room_id, json.dumps({"event": "student_joined", "student_id": unique_id}))
         student_id = unique_id
@@ -323,19 +319,18 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 continue
             if frame is None:
                 continue
-            frame["hints"] = hints.update(room_id, student_id, hint_for(frame["landmarks"]))
-            if room_id not in reps_state:
-                reps_state[room_id] = {}
-            if student_id not in reps_state[room_id]:
-                reps_state[room_id][student_id] = {}
-            exercise = "pushup" if "руки" in str(frame["hints"]) else "squat"
-            reps = count_exercise(frame["landmarks"], exercise, reps_state[room_id][student_id])
+            
+            # Используем подсказки, которые прислал клиент
+            if "hints" not in frame:
+                frame["hints"] = []
+            
+            # Используем повторения, которые прислал клиент
+            reps = payload.get("rep_count", 0)
+            exercise = payload.get("exercise", "squat")
+            frame["rep_count"] = reps
+            frame["exercise"] = exercise
+            
             if reps > 0:
-                if room_id not in total_reps:
-                    total_reps[room_id] = {}
-                if student_id not in total_reps[room_id]:
-                    total_reps[room_id][student_id] = 0
-                total_reps[room_id][student_id] += reps
                 try:
                     conn = get_db_connection()
                     cursor = conn.cursor()
@@ -345,16 +340,18 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     conn.close()
                 except Exception as e:
                     print(f"Ошибка сохранения прогресса: {e}")
-            frame["rep_count"] = total_reps.get(room_id, {}).get(student_id, 0)
+            
             frame["student_id"] = student_id
             if room_id in room_students and student_id in room_students[room_id]:
                 room_students[room_id][student_id]["landmarks"] = frame["landmarks"]
                 room_students[room_id][student_id]["hints"] = frame["hints"]
                 room_students[room_id][student_id]["rep_count"] = frame["rep_count"]
+            
             all_students = []
             for s_id, s_data in room_students.get(room_id, {}).items():
                 all_students.append({"student_id": s_id, "landmarks": s_data["landmarks"], "hints": s_data["hints"], "rep_count": s_data["rep_count"]})
             await hub.to_instructor(room_id, json.dumps({"students": all_students}))
+            
             try:
                 await websocket.send_text(json.dumps(frame))
             except:
@@ -363,7 +360,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
         pass
     finally:
         if hub.leave(room_id, role, websocket) and role == "student":
-            hints.clear(room_id, student_id)
             if room_id in room_students and student_id in room_students[room_id]:
                 del room_students[room_id][student_id]
             if room_id in reps_state and student_id in reps_state[room_id]:
