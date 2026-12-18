@@ -163,11 +163,54 @@
                 video.srcObject = stream;
                 document.getElementById('framing-hint').style.display = 'flex';
                 ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}?role=student&t=${roomToken}&student_id=${encodeURIComponent(studentId)}`);
-                ws.onopen = () => {
-                    reconnectAttempts = 0;
-                    document.getElementById('status').innerText = "Статус: В эфире! (Данные идут)";
-                    document.getElementById('status').style.color = "#28a745";
-                };
+                                let reconnectAttempts = 0;
+                const maxReconnectAttempts = 5;
+                
+                function connectWebSocket() {
+                    ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}?role=student&t=${roomToken}&student_id=${encodeURIComponent(studentId)}`);
+                    
+                    ws.onopen = () => {
+                        reconnectAttempts = 0;
+                        document.getElementById('status').innerText = "Статус: В эфире! (Данные идут)";
+                        document.getElementById('status').style.color = "#28a745";
+                    };
+                    
+                    ws.onmessage = (event) => {
+                        try {
+                            const data = JSON.parse(event.data);
+                            if (data.text) {
+                                const chatDiv = document.getElementById('chat-messages');
+                                const msg = document.createElement('div');
+                                msg.innerText = `${data.from === 'instructor' ? 'Инструктор' : 'Вы'}: ${data.text}`;
+                                chatDiv.appendChild(msg);
+                                chatDiv.scrollTop = chatDiv.scrollHeight;
+                                return;
+                            }
+                            const hintDiv = document.getElementById('student-hint');
+                            if (data.hints && data.hints.length > 0) {
+                                hintDiv.style.display = 'block';
+                                hintDiv.innerText = data.hints[0];
+                            } else {
+                                hintDiv.style.display = 'none';
+                            }
+                        } catch (e) {}
+                    };
+                    
+                    ws.onclose = () => {
+                        if (reconnectAttempts < maxReconnectAttempts) {
+                            reconnectAttempts++;
+                            const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 10000);
+                            document.getElementById('status').innerText = `Связь прервана. Переподключение через ${Math.round(delay/1000)} сек...`;
+                            document.getElementById('status').style.color = "#ffc107";
+                            setTimeout(connectWebSocket, delay);
+                        } else {
+                            document.getElementById('status').innerText = "Связь потеряна. Обновите страницу.";
+                            document.getElementById('status').style.color = "#dc3545";
+                        }
+                    };
+                }
+                
+                connectWebSocket();
                 ws.onmessage = (event) => {
                     try {
                         const data = JSON.parse(event.data);
@@ -188,18 +231,7 @@
                         }
                     } catch (e) {}
                 };
-                ws.onclose = () => {
-                    if (reconnectAttempts < maxReconnectAttempts) {
-                            reconnectAttempts++;
-                            const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 10000);
-                    document.getElementById('status').innerText = `Связь прервана. Переподключение через ${Math.round(delay/1000)} сек...`;
-                   document.getElementById('status').style.color = "#ffc107";
-                            setTimeout(connectWebSocket, delay);
-                        } else {
-                             document.getElementById('status').innerText = "Связь потеряна. Обновите страницу.";
-                            document.getElementById('status').style.color = "#dc3545";
-                        }
-                    };
+                
                 const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
                 pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
                 pose.onResults((results) => {
