@@ -13,7 +13,6 @@ import re
 import time
 import secrets
 import uuid
-import asyncio
 from urllib.parse import urlparse
 
 from ws_guard import (
@@ -24,18 +23,12 @@ from security import (
     SESSION_COOKIE, SESSION_TTL, login_limiter, hash_password, verify_password,
     needs_rehash, make_session, read_session
 )
-from redis_client import get_redis, redis_health
-from room_store import (
-    room_exists, set_room_active, get_room, delete_room,
-    publish_skeleton, publish_chat, publish_event, subscribe_room
-)
 
 app = FastAPI(title="Avatar Mode Startup")
 templates = Jinja2Templates(directory="templates")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 DATABASE_URL = os.getenv("DATABASE_URL")
-USE_REDIS = os.getenv("REDIS_URL", "") != ""
 
 # --- ПУЛ СОЕДИНЕНИЙ С БД ---
 db_pool = None
@@ -250,17 +243,9 @@ def create_room(request: Request):
             (room_id, user_id, student_token)
         )
         conn.commit()
-    # Сохраняем комнату в Redis для быстрой проверки
-    set_room_active(room_id, user_id, student_token)
     return {"room_id": room_id, "link": f"/join/{room_id}?t={student_token}"}
 
 def get_active_room(room_id: str):
-    # Сначала проверяем Redis (быстро)
-    if USE_REDIS:
-        room_data = get_room(room_id)
-        if room_data:
-            return room_data
-    # Fallback на БД
     with get_db() as conn:
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         cursor.execute(
@@ -312,10 +297,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
 
     if role == "instructor":
         await hub.join_instructor(room_id, websocket)
-        # Запускаем задачу для прослушивания Redis Pub/Sub
-        redis_listener = None
-        if USE_REDIS:
-            redis_listener = asyncio.create_task(_redis_listener_instructor(room_id, websocket))
         try:
             while True:
                 data = await websocket.receive_text()
@@ -325,9 +306,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 try:
                     payload = json.loads(data)
                     if "text" in payload:
-                        # Отправляем через Redis всем студентам (если несколько воркеров)
-                        publish_chat(room_id, {"text": payload["text"], "from": "instructor"})
-                        # И локально тоже
                         await hub.broadcast_to_students(room_id, json.dumps({
                             "text": payload["text"],
                             "from": "instructor"
@@ -338,8 +316,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             pass
         finally:
             hub.leave_instructor(room_id, websocket)
-            if redis_listener:
-                redis_listener.cancel()
 
     else:  # student
         unique_id = f"{student_id}_{uuid.uuid4().hex[:6]}"
@@ -348,7 +324,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
         tracker = HintTracker()
         budget = MsgBudget()
 
-        publish_event(room_id, "student_joined", unique_id)
         await hub.notify_instructor(room_id, json.dumps({
             "event": "student_joined",
             "student_id": unique_id
@@ -367,7 +342,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     payload = json.loads(data)
 
                     if "text" in payload:
-                        publish_chat(room_id, {"text": payload["text"], "student_id": unique_id, "from": "student"})
                         await hub.notify_instructor(room_id, json.dumps({
                             "text": payload["text"],
                             "student_id": unique_id,
@@ -381,18 +355,14 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                         delayed_hints = tracker.update(room_id, unique_id, hints)
                         exercise = payload.get("exercise", "squat")
 
-                        msg = {
+                        await hub.notify_instructor(room_id, json.dumps({
                             "student_id": unique_id,
                             "landmarks": cleaned["landmarks"],
                             "hints": delayed_hints,
                             "rep_count": payload.get("rep_count", 0),
                             "exercise": exercise,
                             "timestamp": cleaned.get("timestamp")
-                        }
-                        # Pub/Sub для мульти-воркеров
-                        publish_skeleton(room_id, unique_id, msg)
-                        # Локальная доставка
-                        await hub.notify_instructor(room_id, json.dumps(msg))
+                        }))
                     else:
                         await hub.notify_instructor(room_id, json.dumps({
                             "student_id": unique_id,
@@ -406,30 +376,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
         finally:
             hub.leave_student(room_id, unique_id)
             tracker.clear(room_id, unique_id)
-            publish_event(room_id, "student_left", unique_id)
             await hub.notify_instructor(room_id, json.dumps({
                 "event": "student_left",
                 "student_id": unique_id
             }))
-
-
-async def _redis_listener_instructor(room_id: str, websocket: WebSocket):
-    """Фоновая задача: слушает Redis Pub/Sub и пересылает сообщения инструктору.
-    Нужна только при нескольких воркерах uvicorn."""
-    pubsub = subscribe_room(room_id)
-    if pubsub is None:
-        return
-    try:
-        while True:
-            message = pubsub.get_message(ignore_subscribe_messages=True, timeout=0.5)
-            if message and message["type"] == "message":
-                try:
-                    data = json.loads(message["data"])
-                    await websocket.send_text(json.dumps(data))
-                except Exception:
-                    break
-            await asyncio.sleep(0.05)
-    except Exception:
-        pass
-    finally:
-        pubsub.close()
